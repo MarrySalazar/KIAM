@@ -1,0 +1,1181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Kiam - Smart Inventory & Orders</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        * { font-family: 'Plus Jakarta Sans', sans-serif; box-sizing: border-box; }
+        :root { --primary: #6366f1; --gradient-1: linear-gradient(135deg, #6366f1 0%, #a855f7 100%); --bg: #f1f5f9; }
+        html, body { height: 100%; margin: 0; }
+        body { background: var(--bg); padding-bottom: 90px; }
+
+        .app-header {
+            background: var(--gradient-1); color: white;
+            padding: 14px 20px; border-radius: 0 0 22px 22px;
+            margin-bottom: 10px; text-align: center;
+            position: sticky; top: 0; z-index: 50;
+        }
+        .app-header h4 { margin: 0; font-size: 1.05rem; }
+        .app-header small { font-size: 0.76rem; opacity: 0.85; }
+
+        /* Tabs: each section fills viewport height minus header & nav */
+        .content-section { display: none; padding: 0 12px; }
+        .active-section  {
+            display: flex; flex-direction: column;
+            height: calc(100vh - 140px);
+        }
+        /* Add tab overflows normally */
+        #add-section.active-section { overflow-y: auto; height: auto; min-height: calc(100vh - 140px); padding-bottom: 100px; }
+
+        /* Bottom nav */
+        .bottom-nav {
+            position: fixed; bottom: 12px; left: 12px; right: 12px; height: 66px;
+            background: rgba(255,255,255,0.97); backdrop-filter: blur(10px);
+            display: flex; border-radius: 20px;
+            box-shadow: 0 8px 28px rgba(0,0,0,0.13); z-index: 1000;
+        }
+        .nav-item {
+            flex: 1; display: flex; flex-direction: column; align-items: center;
+            justify-content: center; font-size: 11px; font-weight: 600;
+            color: #94a3b8; cursor: pointer; gap: 3px; transition: 0.2s;
+            border: none; background: none; padding: 0;
+        }
+        .nav-item i { font-size: 19px; }
+        .nav-item.active { color: var(--primary); transform: translateY(-4px); }
+
+        /* Cards */
+        .glass-card {
+            background: white; border-radius: 16px; padding: 14px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05); border: 1px solid #e2e8f0;
+        }
+
+        /* Gradient button */
+        .btn-gradient {
+            background: var(--gradient-1); color: white !important; border: none;
+            padding: 11px 18px; border-radius: 12px; font-weight: 700; font-size: 0.9rem; cursor: pointer;
+        }
+        .btn-gradient:hover { opacity: 0.9; }
+
+        /* Toast */
+        .toast-notify {
+            position: fixed; top: 70px; left: 50%;
+            transform: translateX(-50%) translateY(-14px);
+            background: rgba(30,41,59,0.96); color: white;
+            padding: 10px 20px; border-radius: 50px; font-weight: 600; font-size: 0.85rem;
+            z-index: 3000; opacity: 0; transition: 0.2s; pointer-events: none; white-space: nowrap;
+        }
+        .toast-notify.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+        /* Misc */
+        .multi-field  { margin-bottom: 8px; padding: 9px; background: #f8fafc; border-radius: 10px; }
+        .call-link    { text-decoration: none; color: #0d6efd; font-weight: 500; }
+        .size-badge   { background: #e2e8f0; padding: 3px 10px; border-radius: 30px; font-size: 0.8rem; font-weight: 700; }
+        .cat-badge    { font-size: 0.62rem; background: #eef2ff; color: #4f46e5; border-radius: 20px; padding: 2px 7px; }
+        .order-item-card { background: white; border-radius: 13px; padding: 11px; margin-bottom: 9px; border: 1px solid #e2e8f0; }
+
+        /* Sticky filter bar — stays at top inside its flex column */
+        .sticky-bar {
+            flex-shrink: 0;
+            background: var(--bg);
+            padding: 4px 0 8px;
+            z-index: 30;
+        }
+
+        /* Scrollable list — grows to fill remaining space */
+        .scroll-area { flex: 1; overflow-y: auto; padding-right: 1px; padding-bottom: 90px; }
+
+        /* Product row (Order tab) */
+        .product-row {
+            background: white; margin-bottom: 10px; padding: 13px;
+            border-radius: 15px; border-left: 4px solid var(--primary);
+        }
+        .prod-name  { font-size: 0.97rem; font-weight: 700; color: #1e293b; }
+        .prod-meta  { font-size: 0.7rem;  color: #94a3b8; margin-top: 1px; }
+        .prod-size  { font-size: 1.05rem; font-weight: 800; color: #4f46e5; }
+        .prod-orig  { font-size: 0.78rem; text-decoration: line-through; color: #94a3b8; }
+        .prod-final { font-size: 1.25rem; font-weight: 900; color: #0f172a; letter-spacing: -0.3px; }
+        .prod-disc  { font-size: 0.7rem; background: #dcfce7; color: #15803d; padding: 2px 8px; border-radius: 20px; font-weight: 700; }
+
+        /* Custom dropdown */
+        .cdd-wrap { position: relative; flex: 1; min-width: 0; }
+        .cdd-input {
+            cursor: pointer; background: transparent; border: none; outline: none;
+            width: 100%; font-weight: 600; font-size: 0.88rem; color: #1e293b;
+            caret-color: transparent; padding: 0;
+        }
+        .cdd-list {
+            position: absolute; top: calc(100% + 8px); left: -14px; right: -14px;
+            background: white; border: 1px solid #e2e8f0; border-radius: 14px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.13); z-index: 200;
+            max-height: 200px; overflow-y: auto; display: none;
+        }
+        .cdd-list.open { display: block; }
+        .cdd-item { padding: 9px 14px; cursor: pointer; font-size: 0.86rem; font-weight: 500; }
+        .cdd-item:hover, .cdd-item.sel { background: #eef2ff; color: #4f46e5; }
+        .cdd-item:first-child { border-radius: 14px 14px 0 0; }
+        .cdd-item:last-child  { border-radius: 0 0 14px 14px; }
+
+        .filter-box {
+            background: white; border-radius: 50px; padding: 7px 14px;
+            border: 1px solid #e2e8f0; display: flex; align-items: center; gap: 7px; min-height: 42px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="app-header">
+    <h4><i class="fas fa-cubes me-2"></i>KIAM - BAGHA  Ent.</h4>
+    <small>Smart Management System</small>
+    <div id="firebaseStatus" style="margin-top: 8px; font-size: 0.7rem; opacity: 0.85; cursor: pointer;" onclick="location.reload()" title="Click to refresh">
+        <span id="dbStatus">🔄 Connecting...</span>
+        <i class="fas fa-sync-alt ms-2" style="font-size: 0.65rem;"></i>
+    </div>
+</div>
+
+<!-- ══ MANAGE TAB ══ -->
+<div id="edit-section" class="content-section">
+    <div class="sticky-bar">
+        <div class="d-flex gap-2 mb-2">
+            <button id="manageProductsBtn" class="btn btn-outline-primary active w-50"><i class="fas fa-box me-1"></i>Products</button>
+            <button id="manageShopsBtn"    class="btn btn-outline-primary w-50"><i class="fas fa-store me-1"></i>Shop Names</button>
+        </div>
+        <div id="productsFilterBar">
+            <div class="filter-box">
+                <i class="fas fa-filter text-primary" style="font-size:0.85rem;"></i>
+                <div class="cdd-wrap">
+                    <input type="text" class="cdd-input" id="catFilterInput" placeholder="All Categories" readonly>
+                    <div class="cdd-list" id="catFilterList"></div>
+                </div>
+                <i class="fas fa-chevron-down text-muted" style="font-size:0.7rem;"></i>
+            </div>
+        </div>
+        <div id="shopsFilterBar" style="display:none;">
+            <div class="filter-box">
+                <i class="fas fa-location-dot text-primary" style="font-size:0.85rem;"></i>
+                <div class="cdd-wrap">
+                    <input type="text" class="cdd-input" id="addrFilterInput" placeholder="All Addresses" readonly>
+                    <div class="cdd-list" id="addrFilterList"></div>
+                </div>
+                <i class="fas fa-chevron-down text-muted" style="font-size:0.7rem;"></i>
+            </div>
+        </div>
+    </div>
+    <div id="productsManagePanel" class="scroll-area"><div id="manageList"></div></div>
+    <div id="shopsManagePanel"   class="scroll-area" style="display:none;"><div id="shopsManageList"></div></div>
+</div>
+
+<!-- ══ PRODUCTS / ORDER TAB ══ -->
+<div id="list-section" class="content-section active-section">
+    <div class="sticky-bar">
+        <div class="glass-card mb-2 py-2 px-3">
+            <div class="row g-2">
+                <div class="col-6">
+                    <label class="fw-bold" style="font-size:0.78rem;">Address</label>
+                    <select id="orderAddressSelect" class="form-select form-select-sm mt-1"></select>
+                </div>
+                <div class="col-6">
+                    <label class="fw-bold" style="font-size:0.78rem;">Shop Name</label>
+                    <select id="orderShopSelect" class="form-select form-select-sm mt-1" disabled></select>
+                </div>
+            </div>
+        </div>
+        <div class="row g-2">
+            <div class="col-6"><select id="orderCatFilter" class="form-select form-select-sm"><option value="">All Categories</option></select></div>
+            <div class="col-6">
+                <select id="orderSortSelect" class="form-select form-select-sm">
+                    <option value="default">Name A-Z</option>
+                    <option value="sizeAsc">Size ▲</option>
+                    <option value="sizeDesc">Size ▼</option>
+                </select>
+            </div>
+        </div>
+    </div>
+    <div id="orderProductList" class="scroll-area"></div>
+</div>
+
+<!-- ══ REPORT TAB ══ -->
+<div id="report-section" class="content-section">
+    <div class="sticky-bar">
+        <h5 class="mb-0 fw-bold"><i class="fas fa-clipboard-list text-primary me-2"></i>Instant Order Report</h5>
+    </div>
+    <div class="scroll-area">
+        <div id="instantReportList"></div>
+        <div id="instantReportTotal" class="glass-card mb-3 mt-1" style="display:none;"></div>
+        <button id="confirmFinalOrderBtn" class="btn btn-gradient w-100 mb-4" style="display:none;">
+            <i class="fas fa-check-circle me-2"></i>Confirm Order
+        </button>
+        <div class="d-flex align-items-center gap-2 mb-3 mt-1">
+            <hr class="flex-grow-1 m-0">
+            <span class="text-muted small fw-semibold"><i class="fas fa-history me-1"></i>Order History</span>
+            <hr class="flex-grow-1 m-0">
+        </div>
+        <div id="reportList"></div>
+    </div>
+</div>
+
+<!-- ══ ADD / EDIT TAB ══ -->
+<div id="add-section" class="content-section">
+    <div class="sticky-bar">
+        <div class="d-flex gap-2">
+            <button id="addProductTabBtn" class="btn btn-outline-success active w-50"><i class="fas fa-cube me-1"></i>Product</button>
+            <button id="addShopTabBtn"    class="btn btn-outline-success w-50"><i class="fas fa-store me-1"></i>Shop</button>
+        </div>
+    </div>
+    <div class="scroll-area">
+        <!-- Product form -->
+        <div id="productFormPanel">
+            <input type="hidden" id="productId">
+            <div class="glass-card">
+                <div class="mb-2"><label class="form-label fw-semibold small">Category</label><input type="text" id="category" class="form-control form-control-sm" placeholder="e.g., Rice Cooker"></div>
+                <div class="mb-2"><label class="form-label fw-semibold small">Name</label><input type="text" id="pName" class="form-control form-control-sm"></div>
+                <div class="mb-2"><label class="form-label fw-semibold small">Size</label><input type="text" id="size" class="form-control form-control-sm" placeholder="e.g., 20 cm"></div>
+                <div class="mb-2"><label class="form-label fw-semibold small">Code / Model</label><input type="text" id="codeModel" class="form-control form-control-sm"></div>
+                <div class="row mb-2">
+                    <div class="col-6"><label class="form-label fw-semibold small">Price (Classic)</label><input type="text" id="classicPrice" class="form-control form-control-sm" placeholder="0.00"></div>
+                    <div class="col-6"><label class="form-label fw-semibold small">Price (IB)</label><input type="text" id="ibPrice" class="form-control form-control-sm" placeholder="0.00"></div>
+                </div>
+                <div class="mb-3"><label class="form-label fw-semibold small">Description</label><textarea id="description" rows="2" class="form-control form-control-sm"></textarea></div>
+                <button id="saveProductBtn" class="btn btn-gradient w-100"><i class="fas fa-save me-2"></i>Save Product</button>
+            </div>
+        </div>
+        <!-- Shop form -->
+        <div id="shopFormPanel" style="display:none;">
+            <input type="hidden" id="shopId">
+            <div class="glass-card">
+                <div class="mb-2"><label class="form-label fw-semibold small">Shop Name</label><input type="text" id="shopName" class="form-control form-control-sm"></div>
+                <div class="mb-2"><label class="form-label fw-semibold small">Address</label><input type="text" id="shopAddress" class="form-control form-control-sm"></div>
+                <label class="form-label fw-semibold small mt-1">Shop Owners</label>
+                <div id="ownerFieldsContainer"></div>
+                <button type="button" id="addOwnerBtn" class="btn btn-sm btn-secondary mb-3"><i class="fas fa-plus me-1"></i>Add Owner</button>
+                <label class="form-label fw-semibold small">Employees</label>
+                <div id="employeeFieldsContainer"></div>
+                <button type="button" id="addEmployeeBtn" class="btn btn-sm btn-secondary mb-3"><i class="fas fa-plus me-1"></i>Add Employee</button>
+                <label class="form-label fw-semibold small"><i class="fas fa-tag text-primary me-1"></i>Category-wise Discount (%)</label>
+                <div id="ownerDiscountsContainer" class="mb-2"></div>
+                <button id="saveShopBtn" class="btn btn-gradient w-100 mt-1"><i class="fas fa-save me-2"></i>Save Shop</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ══ BOTTOM NAV ══ -->
+<div class="bottom-nav">
+    <button class="nav-item"        onclick="showTab('edit-section',this)"><i class="fas fa-edit"></i><span>Manage</span></button>
+    <button class="nav-item active" onclick="showTab('list-section',this)"><i class="fas fa-th-list"></i><span>Products</span></button>
+    <button class="nav-item"        onclick="showTab('report-section',this)"><i class="fas fa-chart-simple"></i><span>Report</span></button>
+    <button class="nav-item"        onclick="showTab('add-section',this)"><i class="fas fa-plus"></i><span>Add</span></button>
+</div>
+
+<div id="liveToastMsg" class="toast-notify"><i class="fas fa-check-circle me-2"></i><span id="toastText"></span></div>
+
+<script type="module">
+import { initializeApp }  from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getDatabase, ref, push, onValue, remove, update }
+                          from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+/* ── Firebase ── */
+const app = initializeApp({
+    apiKey:            "AIzaSyC98h6-vob_hHMWsQSTsBpn4OIT1Umn91Y",
+    authDomain:        "prosurvey-academy.firebaseapp.com",
+    databaseURL:       "https://prosurvey-academy-default-rtdb.firebaseio.com",
+    projectId:         "prosurvey-academy",
+    storageBucket:     "prosurvey-academy.firebasestorage.app",
+    messagingSenderId: "140842470343",
+    appId:             "1:140842470343:web:1d4c200b628b062e33e7e2"
+});
+const db = getDatabase(app);
+
+/* ── Global state ── */
+let allProducts  = [];
+let allShops     = [];
+let allOrders    = [];
+let selectedItems = [];
+let currentShopId        = null;
+let currentShopDiscounts = {};
+let _catFilter  = "";
+let _addrFilter = "";
+let _orderCat   = "";
+let _orderSort  = "default";
+
+/* ── Utilities ── */
+function esc(s) {
+    if (s == null) return '';
+    return String(s).replace(/[&<>"']/g, c =>
+        ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+function parsePrice(s) {
+    const n = parseFloat(String(s || '0').replace(/[^0-9.-]/g, ''));
+    return isNaN(n) ? 0 : n;
+}
+function notify(msg, isErr = false) {
+    const t = document.getElementById('liveToastMsg');
+    t.querySelector('i').className = isErr
+        ? 'fas fa-exclamation-circle me-2'
+        : 'fas fa-check-circle me-2';
+    t.style.background = isErr ? 'rgba(220,38,38,0.96)' : 'rgba(30,41,59,0.96)';
+    document.getElementById('toastText').innerText = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2400);
+}
+function migrate(raw) {
+    return {
+        name:         raw.name         || '',
+        category:     raw.category     || '',
+        size:         raw.size         || '',
+        codeModel:    raw.codeModel    || '',
+        classicPrice: raw.classicPrice || raw.price || '',
+        ibPrice:      raw.ibPrice      || '',
+        description:  raw.description  || ''
+    };
+}
+
+/* ══════════════════════════════════════
+   CUSTOM DROPDOWN (read-only + suggest)
+══════════════════════════════════════ */
+function setupCDD(inputId, listId, getItems, onSelect) {
+    const inp  = document.getElementById(inputId);
+    const list = document.getElementById(listId);
+
+    inp.addEventListener('click', () => {
+        const items = getItems();
+        list.innerHTML =
+            `<div class="cdd-item" data-v="">— সব দেখাও —</div>` +
+            items.map(i => `<div class="cdd-item" data-v="${esc(i)}">${esc(i)}</div>`).join('');
+        list.querySelectorAll('.cdd-item').forEach(el => {
+            if (el.dataset.v === (inp.dataset.v || '')) el.classList.add('sel');
+        });
+        list.classList.add('open');
+    });
+
+    list.addEventListener('mousedown', e => {
+        e.preventDefault(); // keep focus
+        const item = e.target.closest('.cdd-item');
+        if (!item) return;
+        const v = item.dataset.v;
+        inp.value   = v || '';
+        inp.dataset.v = v;
+        list.classList.remove('open');
+        onSelect(v);
+    });
+
+    document.addEventListener('click', e => {
+        if (!inp.parentElement.contains(e.target)) list.classList.remove('open');
+    });
+}
+
+/* ══════════════════════════════════════
+   TAB SWITCHING
+══════════════════════════════════════ */
+window.showTab = function(id, el) {
+    document.querySelectorAll('.content-section').forEach(s => s.classList.remove('active-section'));
+    document.getElementById(id).classList.add('active-section');
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    if (el) el.classList.add('active');
+
+    if (id === 'edit-section') {
+        const prodPanel = document.getElementById('productsManagePanel');
+        if (prodPanel.style.display !== 'none') renderManageProducts(_catFilter);
+        else renderManageShops(_addrFilter);
+    }
+    if (id === 'list-section')   renderOrderProducts();
+    if (id === 'report-section') { renderInstantReport(); renderHistory(); }
+};
+
+/* ══════════════════════════════════════
+   MANAGE — sub-tab toggle
+══════════════════════════════════════ */
+document.getElementById('manageProductsBtn').onclick = () => {
+    show('productsManagePanel'); hide('shopsManagePanel');
+    show('productsFilterBar');   hide('shopsFilterBar');
+    act('manageProductsBtn');    deact('manageShopsBtn');
+    renderManageProducts(_catFilter);
+};
+document.getElementById('manageShopsBtn').onclick = () => {
+    hide('productsManagePanel'); show('shopsManagePanel');
+    hide('productsFilterBar');   show('shopsFilterBar');
+    act('manageShopsBtn');       deact('manageProductsBtn');
+    renderManageShops(_addrFilter);
+};
+
+/* ══════════════════════════════════════
+   ADD — sub-tab toggle
+══════════════════════════════════════ */
+document.getElementById('addProductTabBtn').onclick = () => {
+    show('productFormPanel'); hide('shopFormPanel');
+    act('addProductTabBtn'); deact('addShopTabBtn');
+};
+document.getElementById('addShopTabBtn').onclick = () => {
+    hide('productFormPanel'); show('shopFormPanel');
+    act('addShopTabBtn'); deact('addProductTabBtn');
+    if (!document.getElementById('shopId').value) renderOwnerDiscounts({});
+};
+
+/* helpers */
+function show(id)  { document.getElementById(id).style.display = 'block'; }
+function hide(id)  { document.getElementById(id).style.display = 'none';  }
+function act(id)   { document.getElementById(id).classList.add('active');    }
+function deact(id) { document.getElementById(id).classList.remove('active'); }
+
+/* ══════════════════════════════════════
+   FIREBASE LISTENERS
+══════════════════════════════════════ */
+let productsLoaded = false, shopsLoaded = false, ordersLoaded = false;
+
+function updateFirebaseStatus() {
+    const statusEl = document.getElementById('dbStatus');
+    if (productsLoaded && shopsLoaded && ordersLoaded) {
+        statusEl.innerHTML = `✅ DB: ${allProducts.length} products, ${allShops.length} shops, ${allOrders.length} orders`;
+        statusEl.style.color = '#10b981';
+    } else {
+        statusEl.innerHTML = `🔄 Loading... (P:${productsLoaded?'✓':'⏳'} S:${shopsLoaded?'✓':'⏳'} O:${ordersLoaded?'✓':'⏳'})`;
+    }
+}
+
+onValue(ref(db, 'items'), snap => {
+    allProducts = [];
+    if (snap.exists()) {
+        snap.forEach(c => {
+            const data = c.val();
+            if (data) {
+                allProducts.push({ id: c.key, ...migrate(data) });
+            }
+        });
+    }
+    productsLoaded = true;
+    console.log('✅ Products loaded:', allProducts.length, allProducts);
+    updateFirebaseStatus();
+    renderManageProducts(_catFilter);
+    renderOrderProducts();
+    syncOrderCatFilter();
+    // refresh discount rows if shop form is open but not in edit mode
+    if (document.getElementById('shopFormPanel').style.display !== 'none'
+        && !document.getElementById('shopId').value) {
+        renderOwnerDiscounts({});
+    }
+}, error => {
+    console.error('❌ Firebase Products Error:', error);
+    notify('Products load failed: ' + error.message, true);
+    document.getElementById('dbStatus').innerHTML = '❌ Products Error';
+    document.getElementById('dbStatus').style.color = '#ef4444';
+});
+
+onValue(ref(db, 'shops'), snap => {
+    allShops = [];
+    if (snap.exists()) {
+        snap.forEach(c => {
+            const data = c.val();
+            if (data) {
+                allShops.push({ 
+                    id: c.key, 
+                    name: data.name || '',
+                    address: data.address || '',
+                    owners: data.owners || [],
+                    employees: data.employees || [],
+                    ownerDiscounts: data.ownerDiscounts || {}
+                });
+            }
+        });
+    }
+    shopsLoaded = true;
+    console.log('✅ Shops loaded:', allShops.length, allShops);
+    updateFirebaseStatus();
+    renderManageShops(_addrFilter);
+    buildAddressSelect();
+}, error => {
+    console.error('❌ Firebase Shops Error:', error);
+    notify('Shops load failed: ' + error.message, true);
+    document.getElementById('dbStatus').innerHTML = '❌ Shops Error';
+    document.getElementById('dbStatus').style.color = '#ef4444';
+});
+
+onValue(ref(db, 'orders'), snap => {
+    allOrders = [];
+    if (snap.exists()) {
+        snap.forEach(c => {
+            const data = c.val();
+            if (data) {
+                allOrders.push({ 
+                    id: c.key,
+                    shopId: data.shopId || '',
+                    shopName: data.shopName || '',
+                    shopAddress: data.shopAddress || '',
+                    date: data.date || new Date().toISOString(),
+                    status: data.status || 'confirmed',
+                    items: data.items || []
+                });
+            }
+        });
+    }
+    ordersLoaded = true;
+    console.log('✅ Orders loaded:', allOrders.length, allOrders);
+    updateFirebaseStatus();
+    renderHistory();
+}, error => {
+    console.error('❌ Firebase Orders Error:', error);
+    notify('Orders load failed: ' + error.message, true);
+    document.getElementById('dbStatus').innerHTML = '❌ Orders Error';
+    document.getElementById('dbStatus').style.color = '#ef4444';
+});
+
+/* ══════════════════════════════════════
+   MANAGE — PRODUCTS render
+══════════════════════════════════════ */
+function renderManageProducts(catF = '') {
+    const list = catF ? allProducts.filter(p => p.category === catF) : allProducts;
+    if (!list.length) {
+        document.getElementById('manageList').innerHTML =
+            `<div class="glass-card text-center text-muted py-4">
+                <i class="fas fa-box-open fa-2x mb-2 opacity-50"></i><br>
+                No products found${catF ? ' in this category' : ''}
+                <br><small class="mt-2 d-block">Total in database: ${allProducts.length}</small>
+            </div>`;
+        return;
+    }
+    const grouped = new Map();
+    list.forEach(p => {
+        const k = p.category || '';
+        if (!grouped.has(k)) grouped.set(k, []);
+        grouped.get(k).push(p);
+    });
+    const cats = [...grouped.keys()].sort((a, b) =>
+        a === '' ? -1 : b === '' ? 1 : a.localeCompare(b));
+
+    let html = `<div class="text-muted small mb-2 ps-1">Showing ${list.length} of ${allProducts.length} products</div>`;
+    cats.forEach(cat => {
+        html += `<div class="fw-bold text-primary small mt-3 mb-1 ps-1">${cat || 'Uncategorized'} (${grouped.get(cat).length})</div>`;
+        grouped.get(cat).sort((a,b) => a.name.localeCompare(b.name)).forEach(p => {
+            html += `
+            <div class="glass-card mb-2 p-3">
+              <div class="d-flex justify-content-between align-items-start gap-2">
+                <div class="flex-grow-1 min-w-0">
+                  <b>${esc(p.name)}</b>
+                  ${p.size ? `<span class="size-badge ms-1">${esc(p.size)}</span>` : ''}
+                  <div class="small text-muted mt-1">
+                    ${p.codeModel ? `Model: ${esc(p.codeModel)}` : ''}
+                  </div>
+                  <div class="small mt-1">
+                    Classic: <b>${esc(p.classicPrice)||'—'}</b>&nbsp;|&nbsp;IB: <b>${esc(p.ibPrice)||'—'}</b>
+                  </div>
+                </div>
+                <div class="d-flex gap-1 flex-shrink-0">
+                  <button class="btn btn-sm btn-outline-primary"  onclick="editProduct('${p.id}')"><i class="fas fa-edit"></i></button>
+                  <button class="btn btn-sm btn-outline-danger"   onclick="deleteProduct('${p.id}')"><i class="fas fa-trash"></i></button>
+                </div>
+              </div>
+            </div>`;
+        });
+    });
+    document.getElementById('manageList').innerHTML = html;
+}
+
+window.editProduct = id => {
+    const p = allProducts.find(x => x.id === id); if (!p) return;
+    document.getElementById('productId').value    = p.id;
+    document.getElementById('pName').value        = p.name;
+    document.getElementById('category').value     = p.category;
+    document.getElementById('size').value         = p.size;
+    document.getElementById('codeModel').value    = p.codeModel;
+    document.getElementById('classicPrice').value = p.classicPrice;
+    document.getElementById('ibPrice').value      = p.ibPrice;
+    document.getElementById('description').value  = p.description;
+    showTab('add-section', document.querySelectorAll('.nav-item')[3]);
+    document.getElementById('addProductTabBtn').click();
+    notify('Edit mode — product loaded');
+};
+window.deleteProduct = id => {
+    if (!confirm('এই পণ্য মুছে ফেলবেন?')) return;
+    remove(ref(db, 'items/' + id))
+        .then(() => notify('পণ্য মুছে ফেলা হয়েছে'))
+        .catch(e => { console.error(e); notify('Delete failed', true); });
+};
+
+/* ══════════════════════════════════════
+   MANAGE — SHOPS render (no discount)
+══════════════════════════════════════ */
+function renderManageShops(addrF = '') {
+    const list = addrF ? allShops.filter(s => s.address === addrF) : allShops;
+    if (!list.length) {
+        document.getElementById('shopsManageList').innerHTML =
+            `<div class="glass-card text-center text-muted py-4">
+                <i class="fas fa-store-slash fa-2x mb-2 opacity-50"></i><br>
+                No shops found${addrF ? ' at this address' : ''}
+                <br><small class="mt-2 d-block">Total in database: ${allShops.length}</small>
+            </div>`;
+        return;
+    }
+    let html = `<div class="text-muted small mb-2 ps-1">Showing ${list.length} of ${allShops.length} shops</div>`;
+    list.forEach(shop => {
+        const own = (shop.owners || [])
+            .map(o => `${esc(o.name)}${o.phone
+                ? ` (<a href="tel:${esc(o.phone)}" class="call-link">${esc(o.phone)}</a>)` : ''}`)
+            .join(', ') || '—';
+        const emp = (shop.employees || [])
+            .map(e => `${esc(e.name)}${e.phone
+                ? ` (<a href="tel:${esc(e.phone)}" class="call-link">${esc(e.phone)}</a>)` : ''}`)
+            .join(', ') || '—';
+        html += `
+        <div class="glass-card mb-3 p-3">
+          <div class="d-flex justify-content-between align-items-start gap-2">
+            <div class="flex-grow-1 min-w-0">
+              <b class="fs-6">${esc(shop.name)}</b><br>
+              <span class="small text-muted"><i class="fas fa-location-dot me-1"></i>${esc(shop.address)}</span><br>
+              <span class="small"><b>Owners:</b> ${own}</span><br>
+              <span class="small"><b>Employees:</b> ${emp}</span>
+            </div>
+            <div class="d-flex gap-1 flex-shrink-0">
+              <button class="btn btn-sm btn-outline-primary" onclick="editShop('${shop.id}')"><i class="fas fa-edit"></i></button>
+              <button class="btn btn-sm btn-outline-danger"  onclick="deleteShop('${shop.id}')"><i class="fas fa-trash"></i></button>
+            </div>
+          </div>
+        </div>`;
+    });
+    document.getElementById('shopsManageList').innerHTML = html;
+}
+
+window.editShop = id => {
+    const s = allShops.find(x => x.id === id); if (!s) return;
+    document.getElementById('shopId').value      = s.id;
+    document.getElementById('shopName').value    = s.name;
+    document.getElementById('shopAddress').value = s.address;
+    renderOwnerFields(s.owners    || []);
+    renderEmployeeFields(s.employees || []);
+    renderOwnerDiscounts(s.ownerDiscounts || {}); // ← shows saved discounts
+    showTab('add-section', document.querySelectorAll('.nav-item')[3]);
+    document.getElementById('addShopTabBtn').click();
+    notify('Edit mode — shop & discounts loaded');
+};
+window.deleteShop = id => {
+    if (!confirm('এই দোকান মুছে ফেলবেন?')) return;
+    remove(ref(db, 'shops/' + id))
+        .then(() => notify('দোকান মুছে ফেলা হয়েছে'))
+        .catch(e => { console.error(e); notify('Delete failed', true); });
+};
+
+/* ══════════════════════════════════════
+   PERSON FIELDS (owners / employees)
+══════════════════════════════════════ */
+function renderOwnerFields(arr = []) {
+    const c = document.getElementById('ownerFieldsContainer');
+    c.innerHTML = '';
+    if (!arr.length) arr = [{ name: '', phone: '' }];
+    arr.forEach(o => addPersonRow(c, 'owner', o.name, o.phone));
+}
+function renderEmployeeFields(arr = []) {
+    const c = document.getElementById('employeeFieldsContainer');
+    c.innerHTML = '';
+    if (!arr.length) arr = [{ name: '', phone: '' }];
+    arr.forEach(e => addPersonRow(c, 'emp', e.name, e.phone));
+}
+function addPersonRow(container, cls, name = '', phone = '') {
+    const div = document.createElement('div');
+    div.className = 'multi-field';
+    div.innerHTML = `
+    <div class="row g-1">
+      <div class="col-5"><input type="text" placeholder="Name"   class="${cls}-name  form-control form-control-sm" value="${esc(name)}"></div>
+      <div class="col-5"><input type="tel"  placeholder="Mobile" class="${cls}-phone form-control form-control-sm" value="${esc(phone)}"></div>
+      <div class="col-2"><button type="button" class="btn btn-sm btn-danger w-100 remove-row"><i class="fas fa-trash"></i></button></div>
+    </div>`;
+    container.appendChild(div);
+    div.querySelector('.remove-row').onclick = () => div.remove();
+}
+document.getElementById('addOwnerBtn').onclick    = () => addPersonRow(document.getElementById('ownerFieldsContainer'),    'owner');
+document.getElementById('addEmployeeBtn').onclick = () => addPersonRow(document.getElementById('employeeFieldsContainer'), 'emp');
+
+/* ══════════════════════════════════════
+   DISCOUNT FIELDS  (shows saved value)
+══════════════════════════════════════ */
+function renderOwnerDiscounts(saved = {}) {
+    const c    = document.getElementById('ownerDiscountsContainer');
+    c.innerHTML = '';
+    const cats = [...new Set(allProducts.map(p => p.category).filter(Boolean))].sort();
+    if (!cats.length) {
+        c.innerHTML = '<p class="text-muted small">No categories yet. Add products first.</p>';
+        return;
+    }
+    cats.forEach(cat => {
+        const v   = saved[cat] || 0;
+        const div = document.createElement('div');
+        div.className = 'mb-2';
+        div.innerHTML = `
+        <label class="form-label small fw-bold d-flex justify-content-between mb-1">
+          <span><i class="fas fa-tag text-primary me-1"></i>${esc(cat)}</span>
+          <span class="text-success fw-normal small">${v > 0 ? v + '% সেট আছে' : ''}</span>
+        </label>
+        <input type="number" min="0" max="100" step="0.5"
+          class="form-control form-control-sm cat-discount"
+          data-cat="${esc(cat)}" value="${v}" placeholder="0">`;
+        c.appendChild(div);
+    });
+}
+
+/* ══════════════════════════════════════
+   SAVE PRODUCT
+══════════════════════════════════════ */
+document.getElementById('saveProductBtn').onclick = () => {
+    const id   = document.getElementById('productId').value.trim();
+    const name = document.getElementById('pName').value.trim();
+    if (!name) { notify('Product name required', true); return; }
+    const data = {
+        name,
+        category:     document.getElementById('category').value.trim(),
+        size:         document.getElementById('size').value.trim(),
+        codeModel:    document.getElementById('codeModel').value.trim(),
+        classicPrice: document.getElementById('classicPrice').value.trim(),
+        ibPrice:      document.getElementById('ibPrice').value.trim(),
+        description:  document.getElementById('description').value.trim()
+    };
+    const op = id ? update(ref(db, 'items/' + id), data) : push(ref(db, 'items'), data);
+    op.then(() => { notify(id ? 'Product updated ✓' : 'Product added ✓'); clearProductForm(); })
+      .catch(e => { console.error(e); notify('Save failed', true); });
+};
+function clearProductForm() {
+    ['productId','pName','category','size','codeModel','classicPrice','ibPrice','description']
+        .forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+}
+
+/* ══════════════════════════════════════
+   SAVE SHOP
+══════════════════════════════════════ */
+document.getElementById('saveShopBtn').onclick = () => {
+    const id      = document.getElementById('shopId').value.trim();
+    const name    = document.getElementById('shopName').value.trim();
+    const address = document.getElementById('shopAddress').value.trim();
+    if (!name)    { notify('Shop name required', true);  return; }
+    if (!address) { notify('Address required', true);    return; }
+
+    const owners = [], employees = [];
+    document.querySelectorAll('#ownerFieldsContainer .multi-field').forEach(div => {
+        const nm = div.querySelector('.owner-name').value.trim();
+        const ph = div.querySelector('.owner-phone').value.trim();
+        if (nm) owners.push({ name: nm, phone: ph });
+    });
+    document.querySelectorAll('#employeeFieldsContainer .multi-field').forEach(div => {
+        const nm = div.querySelector('.emp-name').value.trim();
+        const ph = div.querySelector('.emp-phone').value.trim();
+        if (nm) employees.push({ name: nm, phone: ph });
+    });
+    const ownerDiscounts = {};
+    document.querySelectorAll('#ownerDiscountsContainer .cat-discount').forEach(inp => {
+        const v = parseFloat(inp.value) || 0;
+        if (v > 0) ownerDiscounts[inp.dataset.cat] = v;
+    });
+
+    const data = { name, address, owners, employees, ownerDiscounts };
+    const op   = id ? update(ref(db, 'shops/' + id), data) : push(ref(db, 'shops'), data);
+    op.then(() => { notify(id ? 'Shop updated ✓' : 'Shop added ✓'); clearShopForm(); })
+      .catch(e => { console.error(e); notify('Save failed', true); });
+};
+function clearShopForm() {
+    document.getElementById('shopId').value      = '';
+    document.getElementById('shopName').value    = '';
+    document.getElementById('shopAddress').value = '';
+    renderOwnerFields([]);
+    renderEmployeeFields([]);
+    renderOwnerDiscounts({});
+}
+
+/* ══════════════════════════════════════
+   ORDER — address & shop selects
+══════════════════════════════════════ */
+function buildAddressSelect() {
+    const addrs = [...new Set(allShops.map(s => s.address).filter(Boolean))].sort();
+    const sel   = document.getElementById('orderAddressSelect');
+    const prev  = sel.value;
+    sel.innerHTML = '<option value="">-- Address নির্বাচন করুন --</option>';
+    addrs.forEach(a => sel.innerHTML += `<option value="${esc(a)}">${esc(a)}</option>`);
+    if (prev && addrs.includes(prev)) sel.value = prev;
+    rebuildShopSelect(sel.value);
+}
+
+function rebuildShopSelect(addr) {
+    const shopSel = document.getElementById('orderShopSelect');
+    const prev    = shopSel.value;
+    if (!addr) {
+        shopSel.innerHTML = '<option value="">-- আগে Address নির্বাচন করুন --</option>';
+        shopSel.disabled  = true;
+        currentShopId        = null;
+        currentShopDiscounts = {};
+        selectedItems = [];
+        renderInstantReport();
+        return;
+    }
+    const shops = allShops.filter(s => s.address === addr);
+    shopSel.innerHTML = '<option value="">-- Shop নির্বাচন করুন --</option>';
+    shops.forEach(s => shopSel.innerHTML += `<option value="${s.id}">${esc(s.name)}</option>`);
+    shopSel.disabled = false;
+    if (prev && shops.some(s => s.id === prev)) shopSel.value = prev;
+    applyShopDiscounts(shopSel.value);
+}
+
+function applyShopDiscounts(shopId) {
+    currentShopId = shopId || null;
+    const shop    = allShops.find(s => s.id === currentShopId);
+    currentShopDiscounts = shop?.ownerDiscounts || {};
+}
+
+document.getElementById('orderAddressSelect').addEventListener('change', e => {
+    selectedItems = [];
+    rebuildShopSelect(e.target.value);
+    renderOrderProducts();
+    renderInstantReport();
+});
+document.getElementById('orderShopSelect').addEventListener('change', e => {
+    applyShopDiscounts(e.target.value);
+    selectedItems = [];
+    renderOrderProducts();
+    renderInstantReport();
+});
+
+/* ══════════════════════════════════════
+   ORDER — category filter sync
+══════════════════════════════════════ */
+function syncOrderCatFilter() {
+    const cats = [...new Set(allProducts.map(p => p.category).filter(Boolean))].sort();
+    const sel  = document.getElementById('orderCatFilter');
+    const prev = sel.value;
+    sel.innerHTML = '<option value="">All Categories</option>';
+    cats.forEach(c => sel.innerHTML += `<option value="${esc(c)}">${esc(c)}</option>`);
+    if (prev && cats.includes(prev)) sel.value = prev;
+}
+document.getElementById('orderCatFilter').addEventListener('change', e => {
+    _orderCat = e.target.value; renderOrderProducts();
+});
+document.getElementById('orderSortSelect').addEventListener('change', e => {
+    _orderSort = e.target.value; renderOrderProducts();
+});
+
+/* ══════════════════════════════════════
+   ORDER — product list render
+══════════════════════════════════════ */
+function renderOrderProducts() {
+    const container = document.getElementById('orderProductList');
+    let list = _orderCat
+        ? allProducts.filter(p => p.category === _orderCat)
+        : [...allProducts];
+
+    if (_orderSort === 'sizeAsc')
+        list.sort((a,b) => (a.size||'').localeCompare(b.size||'','en',{numeric:true}));
+    else if (_orderSort === 'sizeDesc')
+        list.sort((a,b) => (b.size||'').localeCompare(a.size||'','en',{numeric:true}));
+    else
+        list.sort((a,b) => a.name.localeCompare(b.name));
+
+    if (!list.length) {
+        container.innerHTML = '<div class="glass-card text-center text-muted py-4">No products found</div>';
+        return;
+    }
+
+    container.innerHTML = list.map(p => {
+        const disc  = currentShopDiscounts[p.category] || 0;
+        const orig  = parsePrice(p.classicPrice || p.ibPrice);
+        const final = parseFloat((orig * (1 - disc / 100)).toFixed(2));
+
+        const priceBlock = disc > 0
+            ? `<span class="prod-orig me-1">৳${orig.toFixed(2)}</span>
+               <span class="prod-final">৳${final.toFixed(2)}</span>
+               <span class="prod-disc ms-1">${disc}% OFF</span>`
+            : `<span class="prod-final">৳${orig.toFixed(2)}</span>`;
+
+        return `
+        <div class="product-row">
+          <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+            <div class="flex-grow-1 min-w-0">
+              <div class="d-flex align-items-center flex-wrap gap-1">
+                <span class="prod-name">${esc(p.name)}</span>
+                ${p.category ? `<span class="cat-badge">${esc(p.category)}</span>` : ''}
+              </div>
+              ${p.codeModel
+                ? `<div class="prod-meta"><i class="fas fa-barcode me-1"></i>${esc(p.codeModel)}</div>`
+                : ''}
+              <div class="mt-1 d-flex align-items-center gap-2 flex-wrap">
+                <span class="prod-size"><i class="fas fa-ruler me-1" style="font-size:0.8rem;"></i>${esc(p.size)||'N/A'}</span>
+                <div>${priceBlock}</div>
+              </div>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-shrink-0 mt-1">
+              <input type="number" id="qty-${p.id}" min="1" value="1"
+                class="form-control form-control-sm text-center" style="width:65px;">
+              <button class="btn btn-sm btn-primary sel-btn"
+                data-id="${p.id}" data-name="${esc(p.name)}" data-size="${esc(p.size)}"
+                data-orig="${orig}" data-disc="${disc}" data-final="${final}">
+                <i class="fas fa-check-circle me-1"></i>Select
+              </button>
+            </div>
+          </div>
+        </div>`;
+    }).join('');
+
+    container.querySelectorAll('.sel-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const id    = btn.dataset.id;
+            const origP = parseFloat(btn.dataset.orig);
+            const discP = parseFloat(btn.dataset.disc);
+            const finP  = parseFloat(btn.dataset.final);
+            const qty   = Math.max(1, parseInt(document.getElementById('qty-' + id)?.value) || 1);
+            const total = parseFloat((finP * qty).toFixed(2));
+
+            const ex = selectedItems.find(i => i.id === id);
+            if (ex) {
+                ex.quantity = qty;
+                ex.total    = total;
+            } else {
+                selectedItems.push({
+                    id,
+                    name:     btn.dataset.name,
+                    size:     btn.dataset.size,
+                    origP, discP, finP, qty,
+                    quantity: qty,
+                    total
+                });
+            }
+            renderInstantReport();
+            notify(`${btn.dataset.name} সিলেক্ট হয়েছে (×${qty})`);
+        });
+    });
+}
+
+/* ══════════════════════════════════════
+   INSTANT REPORT
+══════════════════════════════════════ */
+function renderInstantReport() {
+    const listDiv  = document.getElementById('instantReportList');
+    const totalDiv = document.getElementById('instantReportTotal');
+    const confBtn  = document.getElementById('confirmFinalOrderBtn');
+
+    if (!selectedItems.length) {
+        listDiv.innerHTML = `
+        <div class="glass-card text-center text-muted py-4 mb-3">
+          <i class="fas fa-shopping-cart fa-2x mb-2 d-block opacity-25"></i>
+          কোনো পণ্য সিলেক্ট করা হয়নি।<br>
+          <small>Products ট্যাব থেকে পণ্য সিলেক্ট করুন।</small>
+        </div>`;
+        totalDiv.style.display = 'none';
+        confBtn.style.display  = 'none';
+        return;
+    }
+
+    const shop = allShops.find(s => s.id === currentShopId);
+    let html = '';
+    if (shop) {
+        html += `
+        <div class="glass-card mb-2 py-2 px-3" style="border-left:4px solid var(--primary);">
+          <b><i class="fas fa-store me-1 text-primary"></i>${esc(shop.name)}</b>
+          <span class="text-muted small ms-1">${esc(shop.address)}</span>
+        </div>`;
+    }
+
+    selectedItems.forEach((item, idx) => {
+        const origTotal = (item.origP * item.quantity).toFixed(2);
+        const discTotal = item.total.toFixed(2);
+        html += `
+        <div class="order-item-card">
+          <div class="d-flex justify-content-between align-items-start gap-2">
+            <div class="flex-grow-1">
+              <b>${esc(item.name)}</b>
+              ${item.size ? `<span class="size-badge ms-1">${esc(item.size)}</span>` : ''}
+              <br>
+              <small class="text-muted">
+                ${item.quantity} × ৳${item.origP.toFixed(2)} = <b class="text-dark">৳${origTotal}</b>
+              </small>
+              ${item.discP > 0
+                ? `<br><small class="text-success fw-semibold">
+                     <i class="fas fa-tag me-1"></i>${item.discP}% ছাড়
+                     → ৳${item.finP.toFixed(2)}/পিস
+                     → মোট: <b>৳${discTotal}</b>
+                   </small>`
+                : `<br><small class="fw-bold">মোট: ৳${origTotal}</small>`}
+            </div>
+            <div class="d-flex gap-1 flex-shrink-0">
+              <button class="btn btn-sm btn-outline-primary" onclick="editSelItem(${idx})">
+                <i class="fas fa-edit"></i>
+              </button>
+              <button class="btn btn-sm btn-outline-danger" onclick="delSelItem(${idx})">
+                <i class="fas fa-trash"></i>
+              </button>
+            </div>
+          </div>
+        </div>`;
+    });
+    listDiv.innerHTML = html;
+
+    const sumOrig = selectedItems.reduce((s, i) => s + i.origP * i.quantity, 0);
+    const sumDisc = selectedItems.reduce((s, i) => s + i.total, 0);
+    const saved   = sumOrig - sumDisc;
+
+    totalDiv.innerHTML = `
+        <div class="d-flex justify-content-between small mb-1">
+          <span class="text-muted">আসল মোট দাম:</span>
+          <span>৳${sumOrig.toFixed(2)}</span>
+        </div>
+        ${saved > 0.005
+          ? `<div class="d-flex justify-content-between small text-success mb-1">
+               <span>মোট সাশ্রয়:</span><span>−৳${saved.toFixed(2)}</span>
+             </div>` : ''}
+        <div class="d-flex justify-content-between fw-bold fs-5 border-top pt-2 mt-1">
+          <span>চূড়ান্ত মোট:</span>
+          <span class="text-primary">৳${sumDisc.toFixed(2)}</span>
+        </div>`;
+    totalDiv.style.display = 'block';
+    confBtn.style.display  = 'block';
+}
+
+window.editSelItem = idx => {
+    const item = selectedItems[idx]; if (!item) return;
+    const nq = prompt('নতুন পরিমাণ:', item.quantity);
+    const n  = parseInt(nq);
+    if (!nq || isNaN(n) || n < 1) return;
+    item.quantity = n;
+    item.total    = parseFloat((item.finP * n).toFixed(2));
+    renderInstantReport();
+    notify('পরিমাণ আপডেট হয়েছে');
+};
+window.delSelItem = idx => {
+    selectedItems.splice(idx, 1);
+    renderInstantReport();
+    notify('পণ্য সরানো হয়েছে');
+};
+
+/* ══════════════════════════════════════
+   CONFIRM ORDER → FIREBASE
+══════════════════════════════════════ */
+document.getElementById('confirmFinalOrderBtn').onclick = () => {
+    if (!currentShopId)        { notify('আগে Address ও Shop নির্বাচন করুন', true); return; }
+    if (!selectedItems.length) { notify('কোনো পণ্য নেই', true); return; }
+
+    const shop = allShops.find(s => s.id === currentShopId);
+    if (!shop) { notify('Shop not found', true); return; }
+
+    const order = {
+        shopId:      shop.id,
+        shopName:    shop.name,
+        shopAddress: shop.address,
+        date:        new Date().toISOString(),
+        status:      'confirmed',
+        items: selectedItems.map(i => ({
+            id:          i.id,
+            name:        i.name,
+            size:        i.size,
+            origPrice:   i.origP,
+            discPercent: i.discP,
+            unitFinal:   i.finP,
+            quantity:    i.quantity,
+            totalDisc:   i.total
+        }))
+    };
+
+    push(ref(db, 'orders'), order)
+        .then(() => {
+            selectedItems = [];
+            renderInstantReport();
+            renderHistory();
+            notify('অর্ডার কনফার্ম হয়েছে ✓');
+        })
+        .catch(e => { console.error(e); notify('অর্ডার সেভ ব্যর্থ', true); });
+};
+
+/* ══════════════════════════════════════
+   ORDER HISTORY
+══════════════════════════════════════ */
+function renderHistory() {
+    const el = document.getElementById('reportList');
+    if (!allOrders.length) {
+        el.innerHTML = `<div class="glass-card text-center text-muted py-4">
+            <i class="fas fa-receipt fa-2x mb-2 opacity-50"></i><br>
+            কোনো অর্ডার নেই
+            <br><small class="mt-2 d-block">Order করুন Products ট্যাব থেকে</small>
+        </div>`;
+        return;
+    }
+    let html = `<div class="text-muted small mb-2 ps-1 fw-semibold">Total Orders: ${allOrders.length}</div>`;
+    [...allOrders].reverse().forEach(order => {
+        const items   = order.items || [];
+        const sumOrig = items.reduce((s,i) => s + (i.origPrice||i.price||0) * (i.quantity||1), 0);
+        const sumDisc = items.reduce((s,i) => s + (i.totalDisc||i.discountedPrice||0), 0);
+
+        const iHtml = items.map(i => {
+            const op  = i.origPrice  || i.price || 0;
+            const td  = i.totalDisc  || i.discountedPrice || 0;
+            const dp  = i.discPercent|| i.discountPercent || 0;
+            const qty = i.quantity   || 1;
+            return `
+            <div class="order-item-card py-2 px-3 mb-1">
+              <b>${esc(i.name)}</b>
+              ${i.size ? `<span class="size-badge ms-1">${esc(i.size)}</span>` : ''}<br>
+              <small class="text-muted">${qty} × ৳${op.toFixed(2)} = ৳${(op*qty).toFixed(2)}</small>
+              ${dp > 0
+                ? `<br><small class="text-success">${dp}% ছাড় → মোট: <b>৳${td.toFixed(2)}</b></small>`
+                : ''}
+            </div>`;
+        }).join('');
+
+        html += `
+        <div class="glass-card mb-3 p-3">
+          <div class="d-flex justify-content-between align-items-start mb-2">
+            <div class="flex-grow-1">
+              <b class="fs-6">${esc(order.shopName)}</b><br>
+              <span class="small text-muted"><i class="fas fa-location-dot me-1"></i>${esc(order.shopAddress)}</span><br>
+              <small class="text-muted">${new Date(order.date).toLocaleString()}</small>
+            </div>
+            <button class="btn btn-sm btn-outline-danger flex-shrink-0" onclick="deleteOrder('${order.id}')" title="মুছে ফেলুন">
+              <i class="fas fa-trash"></i>
+            </button>
+          </div>
+          <div class="mt-2">${iHtml}</div>
+          <div class="border-top pt-2 mt-1">
+            <div class="d-flex justify-content-between small text-muted">
+              <span>আসল মোট:</span><span>৳${sumOrig.toFixed(2)}</span>
+            </div>
+            <div class="d-flex justify-content-between fw-bold">
+              <span>চূড়ান্ত মোট:</span>
+              <span class="text-primary">৳${sumDisc.toFixed(2)}</span>
+            </div>
+          </div>
+        </div>`;
+    });
+    el.innerHTML = html;
+}
+
+window.deleteOrder = id => {
+    if (!confirm('এই অর্ডার মুছে ফেলবেন?')) return;
+    remove(ref(db, 'orders/' + id))
+        .then(() => notify('অর্ডার মুছে ফেলা হয়েছে'))
+        .catch(e => { console.error(e); notify('Delete failed', true); });
+};
+
+/* ══════════════════════════════════════
+   INIT
+══════════════════════════════════════ */
+// Test Firebase connection
+console.log('🔥 Firebase initialized:', db ? 'Connected ✓' : 'Failed ✗');
+
+// Custom dropdowns for manage filters
+setupCDD('catFilterInput',  'catFilterList',
+    () => [...new Set(allProducts.map(p => p.category).filter(Boolean))].sort(),
+    v  => { _catFilter = v;  renderManageProducts(v); }
+);
+setupCDD('addrFilterInput', 'addrFilterList',
+    () => [...new Set(allShops.map(s => s.address).filter(Boolean))].sort(),
+    v  => { _addrFilter = v; renderManageShops(v); }
+);
+
+// Initial renders (will show empty state until Firebase loads)
+clearProductForm();
+renderOwnerFields([]);
+renderEmployeeFields([]);
+renderOwnerDiscounts({});
+renderInstantReport();
+renderManageProducts('');
+renderManageShops('');
+renderHistory();
+renderOrderProducts();
+buildAddressSelect();
+
+console.log('✅ App initialized - waiting for Firebase data...');
+
+</script>
+</body>
+</html>
